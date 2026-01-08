@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import PrintIDCard from "./PrintIDCard";
 import { WalkinForm } from "../types/walkin";
 
@@ -12,7 +12,7 @@ type ParticipantListProps = {
   selected: WalkinForm | null;
   setSelected: (p: WalkinForm | null) => void;
   handlePrint: () => void;
-  printRef: React.RefObject<HTMLDivElement | null>;
+  printRef: React.RefObject<HTMLDivElement>;
 };
 
 export default function ParticipantList({
@@ -25,54 +25,53 @@ export default function ParticipantList({
   handlePrint,
   printRef,
 }: ParticipantListProps) {
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState<boolean>(false);
 
-  const handleSearchWithLoading = async () => {
+  /* --------------------------------
+     Search with loading indicator
+  --------------------------------- */
+  const handleSearchWithLoading = useCallback(async () => {
     setLoading(true);
     try {
       await handleSearch();
     } finally {
       setLoading(false);
     }
-  };
+  }, [handleSearch]);
 
-  const handleTimeIn = (qr: any) => {
-    console.log("qr", qr)
-    const fetchParticipant = async () => {
-      try {
-        const response = await fetch("/api/time-in", {
-          method: "POST",
-          headers: {
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ qrcode: qr }),
-        });
+  /* --------------------------------
+     Time-in handler (QR safe)
+  --------------------------------- */
+  const handleTimeIn = useCallback(async (qrdata: string) => {
+    try {
+      const response = await fetch("/api/time-in", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ qrcode: qrdata }),
+      });
 
-        if (!response.ok) {
-          alert(response.status);
-          throw new Error(`HTTP error: ${response.status}`);
-        }
-
-        const result = await response.json();
-        console.log("result", result);
-        alert(result.message);
-
-      } catch (error) {
-        console.error("Error:", error);
+      if (!response.ok) {
+        throw new Error(`HTTP error: ${response.status}`);
       }
-    };
 
-    fetchParticipant();
-  };
-
+      const result: { message?: string } = await response.json();
+      alert(result.message ?? "Time-in successful.");
+    } catch (error) {
+      console.error("Time-in failed:", error);
+      alert("Time-in failed. Please try again.");
+    }
+  }, []);
 
   return (
     <main className="flex flex-1 overflow-hidden">
-      {/* Left section: Table */}
+      {/* ---------------- LEFT: TABLE ---------------- */}
       <section className="w-2/3 p-6 overflow-auto">
         <div className="flex justify-between items-center mb-4 gap-2">
           <h1 className="text-xl text-[#F58A1F]">Participant List</h1>
+
           <div className="flex gap-6">
             <input
               type="text"
@@ -87,7 +86,9 @@ export default function ParticipantList({
               }}
               className="border border-gray-300 rounded-full px-3 py-2 text-sm w-[320px]"
             />
+
             <button
+              type="button"
               onClick={handleSearchWithLoading}
               disabled={loading}
               className={`px-4 py-2 rounded-full text-sm text-white ${
@@ -112,28 +113,50 @@ export default function ParticipantList({
                 <th className="p-3 text-center">Time In</th>
               </tr>
             </thead>
+
             <tbody>
               {filteredParticipants.length > 0 ? (
-                filteredParticipants.map((p, index) => (
+                filteredParticipants.map((p) => (
                   <tr
-                    key={index}
+                    key={p.qrdata ?? p.email}
                     className="border-b hover:bg-blue-50 transition"
                   >
-                    <td className="p-3">{`${p.firstName} ${p.lastName}`}</td>
+                    <td className="p-3">
+                      {p.firstName} {p.lastName}
+                    </td>
                     <td className="p-3">{p.email}</td>
                     <td className="p-3">{p.sex}</td>
+
+                    {/* VIEW ID */}
                     <td className="p-3 text-center">
                       <button
+                        type="button"
                         onClick={() => setSelected(p)}
-                        className="text-[#F58A1F] hover:underline cursor-pointer"
+                        className="text-[#F58A1F] hover:underline"
                       >
                         View ID
                       </button>
                     </td>
+
+                    {/* TIME IN */}
                     <td className="p-3 text-center">
                       <button
-                        onClick={() => handleTimeIn(p.qrdata)}
-                        className="text-[#F58A1F] hover:underline cursor-pointer"
+                        type="button"
+                        disabled={!p.qrdata}
+                        onClick={() => {
+                          if (!p.qrdata) {
+                            alert(
+                              "QR data not available for this participant."
+                            );
+                            return;
+                          }
+                          handleTimeIn(p.qrdata);
+                        }}
+                        className={`hover:underline ${
+                          p.qrdata
+                            ? "text-[#F58A1F]"
+                            : "text-gray-400 cursor-not-allowed"
+                        }`}
                       >
                         Time In
                       </button>
@@ -143,7 +166,7 @@ export default function ParticipantList({
               ) : (
                 <tr>
                   <td
-                    colSpan={4}
+                    colSpan={5}
                     className="p-6 text-center text-gray-500 italic"
                   >
                     No participants found.
@@ -155,7 +178,7 @@ export default function ParticipantList({
         </div>
       </section>
 
-      {/* Right section: Print ID preview */}
+      {/* ---------------- RIGHT: PRINT PREVIEW ---------------- */}
       {selected && (
         <section className="w-1/3 bg-white flex flex-col items-center justify-center shadow-inner py-8">
           <div ref={printRef} className="print-area">
@@ -163,6 +186,7 @@ export default function ParticipantList({
           </div>
 
           <button
+            type="button"
             onClick={handlePrint}
             className="mt-6 bg-[#006872] text-white px-6 py-2 rounded hover:bg-[#00565c]"
           >
