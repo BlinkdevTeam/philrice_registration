@@ -12,7 +12,7 @@ type ParticipantListProps = {
   selected: WalkinForm | null;
   setSelected: (p: WalkinForm | null) => void;
   handlePrint: () => void;
-  printRef: React.RefObject<HTMLDivElement>;
+  printRef: React.RefObject<HTMLDivElement | null>;
 };
 
 export default function ParticipantList({
